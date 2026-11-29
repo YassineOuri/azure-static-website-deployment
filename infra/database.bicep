@@ -77,5 +77,24 @@ resource countersContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/c
 }
 
 
+resource skillsContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
+  parent: sqlDatabase
+  name: 'skills'
+  properties: {
+    resource: {
+      id: 'skills'
+      partitionKey: {
+        paths: [
+          '/group'
+        ]
+        kind: 'Hash'
+        version: 2
+      }
+    }
+    options: {}
+  }
+}
+
+
 output cosmosEndpoint string = databaseAccount.properties.documentEndpoint
 output cosmosName string = databaseAccount.name

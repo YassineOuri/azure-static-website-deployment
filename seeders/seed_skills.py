@@ -19,14 +19,11 @@ SKILLS = [
 
 def main():
     endpoint = os.environ["COSMOS_DB_ENDPOINT"]
-
+    
     client = CosmosClient(endpoint, credential=DefaultAzureCredential())
+    container = client.get_database_client(DATABASE_NAME).get_container_client(CONTAINER_NAME)
 
-    database = client.create_database_if_not_exists(id=DATABASE_NAME)
-    container = database.create_container_if_not_exists(
-        id=CONTAINER_NAME,
-        partition_key=PartitionKey(path="/group"),
-    )
+
     print(f"Container ready: {DATABASE_NAME}/{CONTAINER_NAME}")
 
     for skill in SKILLS:
