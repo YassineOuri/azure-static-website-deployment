@@ -134,9 +134,7 @@ jobs:
         run: |
           pip install azure-cosmos azure-identity
           python seed_skills.py
-        
-        env:
-          COSMOS_DB_ENDPOINT: ${{ steps.deploy.outputs.cosmosEndpoint }}
+      
 
 
       - name: Upload frontend to Blob Storage
