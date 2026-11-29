@@ -60,13 +60,13 @@ resource sqlDatabase 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2024-05
 
 resource countersContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: sqlDatabase
-  name: 'counters'
+  name: 'visitors'
   properties: {
     resource: {
-      id: 'counters'
+      id: 'visitors'
       partitionKey: {
         paths: [
-          '/visitors'
+          '/visitor_id'
         ]
         kind: 'Hash'
         version: 2
