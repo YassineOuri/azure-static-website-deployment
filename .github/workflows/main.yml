@@ -128,7 +128,7 @@ jobs:
           package: ./api
       
       - name: Seed data to database
-        working-directory: ./seeder
+        working-directory: ./seeders
         env:
           COSMOS_DB_ENDPOINT: ${{ steps.deploy.outputs.cosmosEndpoint }}
         run: |
