@@ -23,30 +23,43 @@ const projects = [
   { title: 'Project Three', description: 'Short description of the third project.', stack: ['JavaScript', 'PHP'], link: '#' },
 ]
 
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+
+function getVisitorId() {
+  try {
+    let id = localStorage.getItem('visitor_id')
+    if (!id || !UUID_RE.test(id)) {
+      id = crypto.randomUUID()
+      localStorage.setItem('visitor_id', id)
+    }
+    return id
+  } catch {
+    return null 
+  }
+}
+
 onMounted(async () => {
   try {
-    // Register visitor or update last_visit
-    const trackResponse = await fetch(API_URL, {
-      method: 'POST',
-      credentials: 'include',
-    })
+    const visitorId = getVisitorId()
 
-    if (!trackResponse.ok) {
-      throw new Error(`Visitor tracking failed: HTTP ${trackResponse.status}`)
+    if (visitorId) {
+      const trackResponse = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ visitor_id: visitorId }),
+      })
+      if (!trackResponse.ok) {
+        throw new Error(`Visitor tracking failed: HTTP ${trackResponse.status}`)
+      }
     }
 
-    // Retrieve total unique visitors
-    const response = await fetch(API_URL, {
-      method: 'GET',
-    })
-
+    const response = await fetch(API_URL)
     if (!response.ok) {
       throw new Error(`Failed to retrieve visitors: HTTP ${response.status}`)
     }
-
-    const json = await response.json()
-    visits.value = json.total_visitors
-
+    visits.value = (await response.json()).total_visitors
   } catch (err) {
     console.error('Failed to track visitor:', err)
   }

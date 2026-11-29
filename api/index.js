@@ -1,8 +1,6 @@
-
 const { app } = require('@azure/functions');
 const { DefaultAzureCredential } = require('@azure/identity');
 const { CosmosClient } = require('@azure/cosmos');
-const { randomUUID } = require('node:crypto');
 
 const client = new CosmosClient({
   endpoint: process.env.COSMOS_DB_ENDPOINT,
@@ -13,30 +11,8 @@ const client = new CosmosClient({
 
 const container = client.database('portfolio_db').container('visitors');
 
-const COOKIE_NAME = 'visitor_id';
-const COOKIE_MAX_AGE = 31536000;
-
-function getVisitorId(request) {
-  const cookies = request.headers.get('cookie') || '';
-
-  const match = cookies.match(
-    new RegExp(`(?:^|;\\s*)${COOKIE_NAME}=([^;]*)`)
-  );
-
-  const existingId = match?.[1];
-
-  const uuidRegex =
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-  if (existingId && uuidRegex.test(existingId)) {
-    return { visitorId: existingId, isNew: false };
-  }
-
-  return {
-    visitorId: randomUUID(),
-    isNew: true
-  };
-}
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function updateVisitor(visitorId) {
   const now = new Date().toISOString();
@@ -48,15 +24,10 @@ async function updateVisitor(visitorId) {
       first_visit: now,
       last_visit: now
     });
-
   } catch (err) {
     if (err.code === 409) {
       await container.item(visitorId, visitorId).patch([
-        {
-          op: 'set',
-          path: '/last_visit',
-          value: now
-        }
+        { op: 'set', path: '/last_visit', value: now }
       ]);
     } else {
       throw err;
@@ -84,26 +55,31 @@ app.http('visits', {
 
         return {
           status: 200,
-          jsonBody: {
-            total_visitors: totalVisitors
-          }
+          jsonBody: { total_visitors: totalVisitors }
         };
       }
 
-      const { visitorId, isNew } = getVisitorId(request);
+      // POST: the browser generates the visitor_id and keeps it in localStorage
+      let body;
+      try {
+        body = await request.json();
+      } catch {
+        body = null;
+      }
+
+      const visitorId = body?.visitor_id;
+
+      if (typeof visitorId !== 'string' || !UUID_RE.test(visitorId)) {
+        return {
+          status: 400,
+          jsonBody: { error: 'Invalid visitor_id' }
+        };
+      }
 
       await updateVisitor(visitorId);
 
-      const headers = {};
-
-      if (isNew) {
-        headers['Set-Cookie'] =
-          `${COOKIE_NAME}=${visitorId}; Max-Age=${COOKIE_MAX_AGE}; Path=/; HttpOnly; Secure; SameSite=Lax`;
-      }
-
       return {
         status: 200,
-        headers,
         jsonBody: {
           visitor_id: visitorId,
           message: 'Visitor updated successfully'
@@ -115,9 +91,7 @@ app.http('visits', {
 
       return {
         status: 500,
-        jsonBody: {
-          error: 'Something went wrong'
-        }
+        jsonBody: { error: 'Something went wrong' }
       };
     }
   },
