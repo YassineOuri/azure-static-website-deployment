@@ -1,4 +1,3 @@
-
 <script setup>
 import './style.css'
 import { ref, onMounted } from 'vue'
@@ -8,14 +7,12 @@ const role = 'Cloud Engineer'
 const intro = 'I design and build reliable web applications, from database to interface.'
 const email = 'yassine.ouri7319@gmail.com'
 
-const visits = ref(null)
-const API_URL = 'https://func-mos6keloe4inq.azurewebsites.net/api/visits'
+const API_BASE = 'https://func-mos6keloe4inq.azurewebsites.net/api'
+const VISITS_URL = `${API_BASE}/visits`
+const SKILLS_URL = `${API_BASE}/skills`
 
-const skillGroups = [
-  { label: 'Frontend', items: ['Vue', 'JavaScript'] },
-  { label: 'Backend', items: ['PHP', 'Laravel', 'Python'] },
-  { label: 'Data', items: ['SQL'] },
-]
+const visits = ref(null)
+const skillGroups = ref([])
 
 const projects = [
   { title: 'Project One', description: 'Short description of the first project.', stack: ['Vue', 'Laravel'], link: '#' },
@@ -23,9 +20,7 @@ const projects = [
   { title: 'Project Three', description: 'Short description of the third project.', stack: ['JavaScript', 'PHP'], link: '#' },
 ]
 
-
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 
 function getVisitorId() {
   try {
@@ -36,16 +31,16 @@ function getVisitorId() {
     }
     return id
   } catch {
-    return null 
+    return null
   }
 }
 
-onMounted(async () => {
+async function loadVisits() {
   try {
     const visitorId = getVisitorId()
 
     if (visitorId) {
-      const trackResponse = await fetch(API_URL, {
+      const trackResponse = await fetch(VISITS_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ visitor_id: visitorId }),
@@ -55,7 +50,7 @@ onMounted(async () => {
       }
     }
 
-    const response = await fetch(API_URL)
+    const response = await fetch(VISITS_URL)
     if (!response.ok) {
       throw new Error(`Failed to retrieve visitors: HTTP ${response.status}`)
     }
@@ -63,6 +58,23 @@ onMounted(async () => {
   } catch (err) {
     console.error('Failed to track visitor:', err)
   }
+}
+
+async function loadSkills() {
+  try {
+    const response = await fetch(SKILLS_URL)
+    if (!response.ok) {
+      throw new Error(`Failed to retrieve skills: HTTP ${response.status}`)
+    }
+    skillGroups.value = (await response.json()).skill_groups
+  } catch (err) {
+    console.error('Failed to load skills:', err)
+  }
+}
+
+onMounted(() => {
+  loadVisits()
+  loadSkills()
 })
 </script>
 
