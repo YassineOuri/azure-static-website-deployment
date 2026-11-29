@@ -202,6 +202,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
           static_site_origin
           'https://portal.azure.com'
         ]
+        supportCredentials: true
       }
     }
     functionAppConfig: {

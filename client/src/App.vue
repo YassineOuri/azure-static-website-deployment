@@ -1,5 +1,6 @@
 
 <script setup>
+import './style.css'
 import { ref, onMounted } from 'vue'
 
 const name = 'Yassine Ouri'
