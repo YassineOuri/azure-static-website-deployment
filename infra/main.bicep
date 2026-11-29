@@ -1,43 +1,10 @@
-param location string = resourceGroup().location
-
-@minLength(3)
-@maxLength(24)
-param storageAccountName string = 'stweb${uniqueString(resourceGroup().id)}'
-
-
-resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
-  name: storageAccountName
-  location: location
-  kind: 'StorageV2'
-  sku : {
-    name: 'Standard_LRS'
-  }
-
-  properties: {
-    accessTier: 'Hot'
-    supportsHttpsTrafficOnly: true
-    minimumTlsVersion: 'TLS1_2'
-    allowBlobPublicAccess: true
-  }
-}
-
-
-
-resource blobService 'Microsoft.Storage/storageAccounts/blobServices@2025-08-01' = {
-    parent: storageAccount
-    name: 'default'
-    properties: {
-      staticWebsite: {
-        enabled: true
-        indexDocument: 'index.html'
-        errorDocument404Path: '404.html'
-      }
-    }
-}
 
 
 module storageAccountModule './storage_account.bicep' = {
   name: 'storageDeploy'
+  params: {
+    location: resourceGroup().location
+  }
 }
 
 module cosmosDbModule './database.bicep' = {
@@ -50,14 +17,14 @@ module functionAppModule './functions.bicep' = {
   params: {
     cosmosDBName : cosmosDbModule.outputs.cosmosName
     cosmosEndpoint : cosmosDbModule.outputs.cosmosEndpoint
-    storageAccountName: storageAccount.name
+    storageAccountName: storageAccountModule.outputs.storageAccountName
     location: resourceGroup().location
-    static_site_origin: endsWith(storageAccount.properties.primaryEndpoints.web, '/') ? take(storageAccount.properties.primaryEndpoints.web, length(storageAccount.properties.primaryEndpoints.web) - 1) : storageAccount.properties.primaryEndpoints.web
+    static_site_origin: endsWith(storageAccountModule.outputs.websiteUrl, '/') ? take(storageAccountModule.outputs.websiteUrl, length(storageAccountModule.outputs.websiteUrl) - 1) : storageAccountModule.outputs.websiteUrl
   }
 }
 
-output storageAccountName string = storageAccount.name
-output websiteUrl string = storageAccount.properties.primaryEndpoints.web
+output storageAccountName string = storageAccountModule.outputs.storageAccountName
+output websiteUrl string = storageAccountModule.outputs.websiteUrl
 output functionAppEndpoint string = functionAppModule.outputs.functionAppEndpoint
 output functionAppName string = functionAppModule.outputs.functionAppName
 output cosmosEndpoint string = cosmosDbModule.outputs.cosmosEndpoint
