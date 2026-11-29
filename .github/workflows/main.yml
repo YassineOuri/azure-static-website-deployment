@@ -127,12 +127,14 @@ jobs:
           app-name: ${{ steps.deploy.outputs.functionAppName }}
           package: ./api
       
-      - name: Seed Data to Database
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - run: pip install azure-cosmos azure-identity
-      - run: python seed_skills.py
+      - name: Seed data to database
+        working-directory: seeder
+        env:
+          COSMOS_DB_ENDPOINT: ${{ steps.deploy.outputs.cosmosEndpoint }}
+        run: |
+          pip install azure-cosmos azure-identity
+          python seed_skills.py
+        
         env:
           COSMOS_DB_ENDPOINT: ${{ steps.deploy.outputs.cosmosEndpoint }}
 
