@@ -1,5 +1,5 @@
 
-name: CI with OpenID Connect
+name: Keyless Azure CI/CD
 
 on:
   push:
@@ -134,14 +134,14 @@ jobs:
           ROLE_ID="00000000-0000-0000-0000-000000000002"
 
           EXISTING=$(az cosmosdb sql role assignment list \
-            --account-name ${{steps.deploy.outputs.cosmosEndpoint}} \
+            --account-name ${{steps.deploy.outputs.cosmosDBName}} \
             --resource-group ${{env.RG_NAME}} \
             --query "[?principalId=='$PRINCIPAL_ID' && ends_with(scope, '$SCOPE') && ends_with(roleDefinitionId, '$ROLE_ID')] | length(@)" \
             -o tsv)
 
           if [ "$EXISTING" = "0" ]; then
             az cosmosdb sql role assignment create \
-              --account-name ${{steps.deploy.outputs.cosmosEndpoint}} \
+              --account-name ${{steps.deploy.outputs.cosmosDBName}} \
               --resource-group ${{env.RG_NAME}} \
               --scope "$SCOPE" \
               --principal-id "$PRINCIPAL_ID" \
