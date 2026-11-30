@@ -29,21 +29,8 @@ All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defin
 
 ## Architecture
 
-```
-                    ┌───────────────────────────────┐
-  Browser ────────▶ │ Azure Storage – static website│   ($web container, index.html)
-     │              └───────────────────────────────┘
-     │  POST /api/visits, GET /api/visits, GET /api/skills
-     │  (CORS: static site origin only)
-     ▼
-  ┌──────────────────────────────┐   user-assigned MI    ┌──────────────────────────┐
-  │ Azure Function App (Node 22) │ ────────────────────▶ │ Azure Cosmos DB (NoSQL)  │
-  │ Flex Consumption (FC1)       │   (Entra ID / RBAC)   │ portfolio_db             │
-  └──────────────────────────────┘                       │  ├─ visitors             │
-          │                                              │  └─ skills               │
-          ├── Application Insights + Log Analytics       └──────────────────────────┘
-          └── Deployment package in a blob container (same storage account)
-```
+<img width="1510" height="969" alt="GitHub Actions → Azure Deployment" src="https://github.com/user-attachments/assets/14018d8b-4056-4d09-bcf0-63ba94a164f5" />
+
 
 On page load, the Vue app:
 
