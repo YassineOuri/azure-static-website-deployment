@@ -28,3 +28,4 @@ output websiteUrl string = storageAccountModule.outputs.websiteUrl
 output functionAppEndpoint string = functionAppModule.outputs.functionAppEndpoint
 output functionAppName string = functionAppModule.outputs.functionAppName
 output cosmosEndpoint string = cosmosDbModule.outputs.cosmosEndpoint
+output cosmosDBName string = cosmosDbModule.outputs.cosmosName
