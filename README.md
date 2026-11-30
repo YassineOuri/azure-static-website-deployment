@@ -96,7 +96,7 @@ The Function App authenticates to Cosmos DB with `DefaultAzureCredential` (its u
 │   ├── database.bicep           # Cosmos DB account, database, containers
 │   └── functions.bicep          # Function App, plan, identity, RBAC, App Insights
 ├── seeders/
-│   └── seed_skills.py           # Upserts the skills list into Cosmos DB
+│   └── seed_skills.py           # Syncs the skills list into Cosmos DB
 └── .vscode/                     # Functions extension tasks & debug config
 ```
 
@@ -148,7 +148,7 @@ func start         # http://localhost:7071/api/visits, /api/skills
 
 Or in VS Code, run the **`func: host start`** task (installs dependencies first).
 
-Locally, `DefaultAzureCredential` uses your Azure CLI / VS Code login, so your account needs a Cosmos DB data-plane role (e.g. *Cosmos DB Built-in Data Contributor*) on the account — see [Azure setup](#3-cosmos-db-data-access-for-humans--ci).
+Locally, `DefaultAzureCredential` uses your Azure CLI / VS Code login, so your account needs a Cosmos DB data-plane role (e.g. *Cosmos DB Built-in Data Contributor*) on the account — see [Azure setup](#3-cosmos-db-data-access).
 
 ## End-to-end tests
 
@@ -175,14 +175,16 @@ Database `portfolio_db` holds two containers (both created by `infra/database.bi
 | `visitors` | `/visitor_id`  | `{ id, visitor_id, first_visit, last_visit }` — `id` = `visitor_id` (UUID from browser) |
 | `skills`   | `/group`       | `{ id, skill_id, label, group }` — `id` = `skill_id`                                    |
 
-`seeders/seed_skills.py` upserts the `SKILLS` list into the `skills` container. It runs on every deployment; to change the skills shown on the site, edit that list and push. Run it manually with:
+`seeders/seed_skills.py` makes the `skills` container match its `SKILLS` list exactly: it upserts every listed skill, then deletes any document that is not in the list. It compares `(id, group)` pairs, so a skill moved to another group leaves no stale copy behind. It runs on every deployment; to change the skills shown on the site, edit that list and push.
+
+As safeguards, it refuses to run when the list is empty (which would delete everything) or contains duplicate `skill_id` values.
+
+Run it manually with:
 
 ```bash
 pip install azure-cosmos azure-identity
 COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seeders/seed_skills.py
 ```
-
-> The seeder only upserts — removing a skill from the list does not delete it from Cosmos DB.
 
 ## Infrastructure (Bicep)
 
@@ -210,7 +212,7 @@ COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seed
 - **CORS** restricted to the static website origin (and the Azure portal).
 - App settings: `AzureWebJobsStorage__*` (identity-based), `AZURE_CLIENT_ID`, `COSMOS_DB_ENDPOINT`.
 
-**Outputs of `main.bicep`:** `storageAccountName`, `websiteUrl`, `functionAppEndpoint`, `functionAppName`, `cosmosEndpoint`.
+**Outputs of `main.bicep`:** `storageAccountName`, `websiteUrl`, `functionAppEndpoint`, `functionAppName`, `cosmosEndpoint`, `cosmosDBName`.
 
 ### Deploying manually
 
@@ -230,7 +232,7 @@ az deployment group create \
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `build`  | `npm ci` → `npm run build` in `client/` → upload `client/dist/` as an artifact                                                                                                                   |
 | `test`   | Starts the Vite dev server and runs the Cypress E2E tests                                                                                                                                        |
-| `deploy` | Azure OIDC login → create resource group if missing → deploy `main.bicep` → install API prod deps → deploy `api/` to the Function App → seed skills into Cosmos DB → upload `dist/` to `$web` → logout |
+| `deploy` | Azure OIDC login → create resource group if missing → deploy `main.bicep` → install API prod deps → deploy `api/` to the Function App → grant the CI identity a Cosmos DB role (if missing) → sync skills into Cosmos DB → upload `dist/` to `$web` → logout |
 
 Environment variables used by the workflow:
 
@@ -255,20 +257,28 @@ Create an Entra ID app registration (or user-assigned identity) with a **federat
 
 The CI identity must be able to create resource groups, deploy resources **and create role assignments** (e.g. *Owner*, or *Contributor* + *Role Based Access Control Administrator*), because `functions.bicep` assigns RBAC roles. The blob upload step uses `--auth-mode key`, so it also needs to list storage account keys (covered by *Contributor*).
 
-### 3. Cosmos DB data access (for humans & CI)
+### 3. Cosmos DB data access
 
-Bicep only grants data-plane access to the Function App's identity. The **seeding step** in CI and **local development** also use `DefaultAzureCredential`, so the CI identity and your own account each need a Cosmos DB data-plane role:
+Cosmos DB data-plane roles are separate from Azure RBAC, and three identities need one:
+
+| Identity             | Role granted by                                             | Scope                            |
+| -------------------- | ----------------------------------------------------------- | -------------------------------- |
+| Function App (MI)    | `functions.bicep`                                           | whole account                    |
+| CI identity (seeder) | the workflow's *Grant role to GitHub Actions identity* step | `/dbs/portfolio_db/colls/skills` |
+| You (local dev)      | you, manually                                               | your choice                      |
+
+The workflow step looks up the CI identity's object ID with `az ad sp show`, which reads Microsoft Entra ID. If the CI identity has no permission to read directory objects, that step fails; in that case, pass the object ID another way (for example as a repository secret) or assign the role once by hand.
+
+For local development, grant your own account the *Cosmos DB Built-in Data Contributor* role:
 
 ```bash
 az cosmosdb sql role assignment create \
   --account-name cosmos-<token> \
   --resource-group static_web_storage_group \
   --role-definition-id 00000000-0000-0000-0000-000000000002 \
-  --principal-id <object-id-of-ci-identity-or-user> \
+  --principal-id $(az ad signed-in-user show --query id -o tsv) \
   --scope "/"
 ```
-
-> On the very first deployment the Cosmos DB account does not exist yet, so the seeding step will fail until this role is assigned. Assign it, then re-run the workflow.
 
 ## API reference
 
@@ -315,6 +325,5 @@ Returns skills grouped by category. Cached for 5 minutes (`Cache-Control: public
 
 - The API base URL is hard-coded in `client/src/App.vue`; consider a Vite env variable (`VITE_API_URL`).
 - Skill group order from `GET /skills` is not guaranteed; there is no explicit sort field.
-- The seeder does not remove skills deleted from its list.
 - Cypress tests do not cover the skills section.
 - `GET /visits` runs a cross-partition `COUNT` on every call; fine at portfolio scale, but a cached counter would scale better.
