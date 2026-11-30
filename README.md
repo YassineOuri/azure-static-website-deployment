@@ -1,5 +1,9 @@
 # azure-static-website-deployment
 
+[![CI](https://github.com/YassineOuri/azure-static-website-deployment/actions/workflows/main.yml/badge.svg?branch=master)](https://github.com/YassineOuri/azure-static-website-deployment/actions/workflows/main.yml)
+
+**Live site:** <https://STORAGE_ACCOUNT_NAME.z28.web.core.windows.net/>
+
 A personal portfolio site built with **Vue 3 + Vite**, hosted as a **static website on Azure Blob Storage**, with a serverless API on **Azure Functions** backed by **Azure Cosmos DB**. The API powers a unique-visitor counter and the skills list shown on the page.
 
 All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defined in **Bicep** and deployed via **GitHub Actions** using OpenID Connect — no long-lived Azure credentials stored in GitHub, and no keys or connection strings used by the API.
@@ -76,6 +80,7 @@ The Function App authenticates to Cosmos DB with `DefaultAzureCredential` (its u
 │   ├── local.settings.json      # Local-only settings (gitignored)
 │   └── package.json
 ├── client/                      # Vue 3 frontend
+│   ├── public/404.html          # Copied as-is to dist/, served for unknown paths
 │   ├── src/
 │   │   ├── App.vue              # Portfolio page, visitor tracking, skills fetch
 │   │   ├── main.js
@@ -309,9 +314,7 @@ Returns skills grouped by category. Cached for 5 minutes (`Cache-Control: public
 ## Known limitations / TODO
 
 - The API base URL is hard-coded in `client/src/App.vue`; consider a Vite env variable (`VITE_API_URL`).
-- The static website expects a `404.html` that the build does not produce.
 - Skill group order from `GET /skills` is not guaranteed; there is no explicit sort field.
 - The seeder does not remove skills deleted from its list.
 - Cypress tests do not cover the skills section.
 - `GET /visits` runs a cross-partition `COUNT` on every call; fine at portfolio scale, but a cached counter would scale better.
-- `api.zip` is a stale build artifact committed at the repo root and can be removed.
