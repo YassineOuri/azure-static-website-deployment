@@ -29,8 +29,8 @@ All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defin
 
 ## Architecture
 
-<img width="1510" height="969" alt="GitHub Actions → Azure Deployment" src="https://github.com/user-attachments/assets/14018d8b-4056-4d09-bcf0-63ba94a164f5" />
-
+<!-- TODO: add Azure architecture diagram (Storage static website, Function App, Cosmos DB, managed identity, monitoring) -->
+> _Azure architecture diagram coming soon._
 
 On page load, the Vue app:
 
@@ -214,6 +214,8 @@ az deployment group create \
 ## CI/CD pipeline
 
 `.github/workflows/main.yml` runs on every push to `master`:
+
+<img width="1510" height="969" alt="GitHub Actions → Azure Deployment" src="https://github.com/user-attachments/assets/14018d8b-4056-4d09-bcf0-63ba94a164f5" />
 
 | Job      | Steps                                                                                                                                                                                            |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
