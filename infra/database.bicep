@@ -24,8 +24,8 @@ resource databaseAccount 'Microsoft.DocumentDB/databaseAccounts@2021-10-15' = {
     }
     databaseAccountOfferType: 'Standard'
     defaultIdentity: 'FirstPartyIdentity'
-    disableKeyBasedMetadataWriteAccess: false
-    disableLocalAuth: false
+    disableKeyBasedMetadataWriteAccess: true
+    disableLocalAuth: true
     enableAnalyticalStorage: false
     enableAutomaticFailover: false
     enableFreeTier: true

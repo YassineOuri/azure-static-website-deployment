@@ -164,7 +164,7 @@ jobs:
         run: |
           az storage blob upload-batch \
             --account-name "${{ steps.deploy.outputs.storageAccountName }}" \
-            --auth-mode key \
+            --auth-mode login \
             -d '$web' \
             -s ./dist \
             --overwrite true
