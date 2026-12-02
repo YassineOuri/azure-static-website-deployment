@@ -17,7 +17,7 @@ resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
     accessTier: 'Hot'
     supportsHttpsTrafficOnly: true
     minimumTlsVersion: 'TLS1_2'
-    allowBlobPublicAccess: true
+    allowBlobPublicAccess: false
   }
 }
 
