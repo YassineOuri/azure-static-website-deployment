@@ -12,10 +12,7 @@ const client = new CosmosClient({
 
 const database = client.database('portfolio_db');
 const visitorsContainer = database.container('visitors');
-// Skills and projects, partitioned by document type
 const contentContainer = database.container('content');
-
-// ---------- Visitors ----------
 
 // Azure's front end appends the caller's address last; earlier entries can be
 // set by the client, so only the last one is trusted.
@@ -24,15 +21,14 @@ function getClientIp(request) {
   const last = forwarded.split(',').pop().trim();
 
   if (last.startsWith('[')) {
-    return last.slice(1, last.indexOf(']'));      // [IPv6]:port
+    return last.slice(1, last.indexOf(']'));     
   }
   if (last.split(':').length === 2) {
-    return last.split(':')[0];                     // IPv4:port
+    return last.split(':')[0];                     
   }
-  return last;                                     // bare IPv4 / IPv6
+  return last;                                     
 }
 
-// The raw IP is never stored: a salted hash of IP + user agent identifies the visitor.
 function getVisitorId(request) {
   const ip = getClientIp(request) || 'unknown';
   const userAgent = request.headers.get('user-agent') ?? '';
@@ -71,7 +67,7 @@ async function getTotalVisitors() {
   return resources[0] ?? 0;
 }
 
-// ---------- Content ----------
+
 
 async function getContent(type, query) {
   const { resources } = await contentContainer.items
@@ -110,7 +106,6 @@ async function getProjects() {
     .map(({ order, ...project }) => project);
 }
 
-// ---------- Endpoints ----------
 
 app.http('visits', {
   methods: ['GET', 'POST'],
@@ -128,7 +123,6 @@ app.http('visits', {
         };
       }
 
-      // POST: the visitor is identified server-side, nothing is trusted from the body
       await updateVisitor(getVisitorId(request));
 
       return {
