@@ -1,0 +1,13 @@
+[
+  { "id": "azure",            "label": "Azure",            "group": "Cloud" },
+  { "id": "blob-storage",     "label": "Blob Storage",     "group": "Cloud" },
+  { "id": "managed-identity", "label": "Managed Identity", "group": "Cloud" },
+  { "id": "bicep",            "label": "Bicep",            "group": "Cloud" },
+  { "id": "cosmos-db",        "label": "Cosmos DB",        "group": "Cloud" },
+
+  { "id": "github-actions",   "label": "GitHub Actions",   "group": "DevOps" },
+  { "id": "oidc",             "label": "OpenID Connect",   "group": "DevOps" },
+  { "id": "azure-cli",        "label": "Azure CLI",        "group": "DevOps" },
+
+  { "id": "cypress",          "label": "Cypress",          "group": "Testing" }
+]

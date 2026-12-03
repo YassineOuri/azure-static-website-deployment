@@ -10,44 +10,18 @@ const email = 'yassine.ouri7319@gmail.com'
 const API_BASE = 'https://func-mos6keloe4inq.azurewebsites.net/api'
 const VISITS_URL = `${API_BASE}/visits`
 const SKILLS_URL = `${API_BASE}/skills`
+const PROJECTS_URL = `${API_BASE}/projects`
 
 const visits = ref(null)
 const skillGroups = ref([])
-
-const projects = [
-  { title: 'Project One', description: 'Short description of the first project.', stack: ['Vue', 'Laravel'], link: '#' },
-  { title: 'Project Two', description: 'Short description of the second project.', stack: ['Python', 'SQL'], link: '#' },
-  { title: 'Project Three', description: 'Short description of the third project.', stack: ['JavaScript', 'PHP'], link: '#' },
-]
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-function getVisitorId() {
-  try {
-    let id = localStorage.getItem('visitor_id')
-    if (!id || !UUID_RE.test(id)) {
-      id = crypto.randomUUID()
-      localStorage.setItem('visitor_id', id)
-    }
-    return id
-  } catch {
-    return null
-  }
-}
+const projects = ref([])
 
 async function loadVisits() {
   try {
-    const visitorId = getVisitorId()
-
-    if (visitorId) {
-      const trackResponse = await fetch(VISITS_URL, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ visitor_id: visitorId }),
-      })
-      if (!trackResponse.ok) {
-        throw new Error(`Visitor tracking failed: HTTP ${trackResponse.status}`)
-      }
+    // The API identifies the visitor from the request itself (hashed IP + user agent)
+    const trackResponse = await fetch(VISITS_URL, { method: 'POST' })
+    if (!trackResponse.ok) {
+      throw new Error(`Visitor tracking failed: HTTP ${trackResponse.status}`)
     }
 
     const response = await fetch(VISITS_URL)
@@ -72,9 +46,22 @@ async function loadSkills() {
   }
 }
 
+async function loadProjects() {
+  try {
+    const response = await fetch(PROJECTS_URL)
+    if (!response.ok) {
+      throw new Error(`Failed to retrieve projects: HTTP ${response.status}`)
+    }
+    projects.value = (await response.json()).projects
+  } catch (err) {
+    console.error('Failed to load projects:', err)
+  }
+}
+
 onMounted(() => {
   loadVisits()
   loadSkills()
+  loadProjects()
 })
 </script>
 

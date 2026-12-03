@@ -137,7 +137,7 @@ jobs:
           COSMOS_DB_ENDPOINT: ${{ steps.deploy.outputs.cosmosEndpoint }}
         run: |
           pip install azure-cosmos azure-identity
-          python seed_skills.py
+          python seed_data.py
       
 
 

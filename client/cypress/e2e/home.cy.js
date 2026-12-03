@@ -4,7 +4,6 @@ describe('portfolio homepage', () => {
     cy.intercept('POST', '**/api/visits', {
       statusCode: 200,
       body: {
-        visitor_id: '550e8400-e29b-41d4-a716-446655440000',
         message: 'Visitor updated successfully'
       }
     }).as('trackVisitor')
@@ -15,11 +14,52 @@ describe('portfolio homepage', () => {
         total_visitors: 150
       }
     }).as('getVisitors')
+
+    cy.intercept('GET', '**/api/skills', {
+      statusCode: 200,
+      body: {
+        skill_groups: [{ label: 'Cloud', items: ['Azure', 'Bicep'] }]
+      }
+    }).as('getSkills')
+
+    cy.intercept('GET', '**/api/projects', {
+      statusCode: 200,
+      body: {
+        projects: [{
+          title: 'Keyless Azure portfolio',
+          description: 'This site.',
+          stack: ['Azure', 'Bicep'],
+          link: 'https://github.com/YassineOuri/azure-static-website-deployment'
+        }]
+      }
+    }).as('getProjects')
   })
 
   it('displays the portfolio owner', () => {
     cy.visit('/')
     cy.get('h1').should('have.text', 'Yassine Ouri')
+  })
+
+  it('displays the skills from the API', () => {
+    cy.visit('/')
+    cy.wait('@getSkills')
+
+    cy.get('.stack-row dt').should('have.text', 'Cloud')
+    cy.get('.stack-row .chip').should('have.length', 2)
+  })
+
+  it('displays the projects from the API', () => {
+    cy.visit('/')
+    cy.wait('@getProjects')
+
+    cy.get('.projects h3').should('have.text', 'Keyless Azure portfolio')
+    cy.get('.projects a')
+      .should('have.attr', 'href', 'https://github.com/YassineOuri/azure-static-website-deployment')
+  })
+
+  it('sends no visitor identifier from the browser', () => {
+    cy.visit('/')
+    cy.wait('@trackVisitor').its('request.body').should('be.empty')
   })
 
   it('registers or updates the visitor on page load', () => {

@@ -1,0 +1,10 @@
+[
+  {
+    "id": "azure-static-website-deployment",
+    "order": 1,
+    "title": "Keyless Azure portfolio",
+    "description": "This site: a Vue 3 static website on Azure Storage with an Azure Functions + Cosmos DB API, all defined in Bicep and deployed by GitHub Actions over OIDC, with no keys or secrets anywhere.",
+    "stack": ["Azure", "Bicep", "GitHub Actions", "Cosmos DB", "Vue"],
+    "link": "https://github.com/YassineOuri/azure-static-website-deployment"
+  }
+]

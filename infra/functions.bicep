@@ -232,6 +232,8 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         APPLICATIONINSIGHTS_AUTHENTICATION_STRING: 'ClientId=${userAssignedIdentity.properties.clientId};Authorization=AAD'
         AZURE_CLIENT_ID: userAssignedIdentity.properties.clientId
         COSMOS_DB_ENDPOINT : cosmosEndpoint
+        // Stable per deployment, so returning visitors keep the same hash.
+        VISITOR_HASH_SALT: uniqueString(subscription().id, resourceGroup().id, 'visitor-hash')
       }
   }
 }

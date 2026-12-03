@@ -4,7 +4,7 @@
 
 **Live site:** <https://STORAGE_ACCOUNT_NAME.z28.web.core.windows.net/>
 
-A personal portfolio site built with **Vue 3 + Vite**, hosted as a **static website on Azure Blob Storage**, with a serverless API on **Azure Functions** backed by **Azure Cosmos DB**. The API powers a unique-visitor counter and the skills list shown on the page.
+A personal portfolio site built with **Vue 3 + Vite**, hosted as a **static website on Azure Blob Storage**, with a serverless API on **Azure Functions** backed by **Azure Cosmos DB**. The API powers a unique-visitor counter and the skills and projects shown on the page.
 
 All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defined in **Bicep** and deployed via **GitHub Actions** using OpenID Connect. The deployment is **keyless**: no secrets stored in GitHub, key auth disabled on Cosmos DB and Application Insights, and every service-to-service call authenticated with Microsoft Entra ID (see [Keyless by design](#keyless-by-design)).
 
@@ -35,10 +35,10 @@ All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defin
 
 On page load, the Vue app:
 
-1. Reads (or generates with `crypto.randomUUID()`) a `visitor_id` stored in `localStorage`.
-2. `POST /api/visits` with that ID — the API creates a visitor document, or updates its `last_visit` if it already exists.
-3. `GET /api/visits` — returns the number of unique visitors, displayed in the hero section.
-4. `GET /api/skills` — returns skills grouped by category, displayed in the skills panel.
+1. `POST /api/visits` with no body. The API identifies the visitor itself, from a salted hash of the client IP and user agent, then creates a visitor document or updates its `last_visit`.
+2. `GET /api/visits` — returns the number of unique visitors, displayed in the hero section.
+3. `GET /api/skills` — returns skills grouped by category, displayed in the skills panel.
+4. `GET /api/projects` — returns the projects, displayed in the projects section.
 
 The Function App authenticates to Cosmos DB with `DefaultAzureCredential` (its user-assigned managed identity in Azure, your developer login locally).
 
@@ -50,7 +50,7 @@ No account key, client secret or SAS token is used anywhere. Every connection is
 | ----------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------- |
 | GitHub Actions → Azure              | OIDC federated credential (`azure/login`)                                   | No client secret exists                      |
 | CI → Blob Storage (`$web` upload)   | `az storage blob upload-batch --auth-mode login` + *Storage Blob Data Contributor* | —                                     |
-| CI → Cosmos DB (skills seeder)      | `DefaultAzureCredential` reuses the CLI login + Cosmos DB data role         | `disableLocalAuth: true`                     |
+| CI → Cosmos DB (content seeder)     | `DefaultAzureCredential` reuses the CLI login + Cosmos DB data role         | `disableLocalAuth: true`                     |
 | Function App → Cosmos DB            | User-assigned managed identity + Cosmos DB data role                        | `disableLocalAuth: true`                     |
 | Function App → Storage (host, deployment package) | Managed identity (`AzureWebJobsStorage__credential: managedidentity`) | —                                     |
 | Function App → Application Insights | Managed identity (`APPLICATIONINSIGHTS_AUTHENTICATION_STRING`, `Authorization=AAD`) | `DisableLocalAuth: true`             |
@@ -88,14 +88,14 @@ No account key, client secret or SAS token is used anywhere. Every connection is
 .
 ├── .github/workflows/main.yml   # CI/CD: build → test → deploy
 ├── api/                         # Azure Functions backend
-│   ├── index.js                 # HTTP functions: visits, skills
+│   ├── index.js                 # HTTP functions: visits, skills, projects
 │   ├── host.json
 │   ├── local.settings.json      # Local-only settings (gitignored)
 │   └── package.json
 ├── client/                      # Vue 3 frontend
 │   ├── public/404.html          # Copied as-is to dist/, served for unknown paths
 │   ├── src/
-│   │   ├── App.vue              # Portfolio page, visitor tracking, skills fetch
+│   │   ├── App.vue              # Portfolio page, visitor tracking, skills/projects fetch
 │   │   ├── main.js
 │   │   └── style.css
 │   ├── cypress/e2e/home.cy.js   # E2E tests for the homepage
@@ -109,7 +109,10 @@ No account key, client secret or SAS token is used anywhere. Every connection is
 │   ├── database.bicep           # Cosmos DB account, database, containers
 │   └── functions.bicep          # Function App, plan, identity, RBAC, App Insights
 ├── seeders/
-│   └── seed_skills.py           # Syncs the skills list into Cosmos DB
+│   ├── data/
+│   │   ├── skills.json          # Skills shown on the site
+│   │   └── projects.json        # Projects shown on the site
+│   └── seed_data.py             # Syncs the data files into Cosmos DB
 └── .vscode/                     # Functions extension tasks & debug config
 ```
 
@@ -137,7 +140,7 @@ npm run preview    # serve the production build locally
 
 ### API (Azure Functions)
 
-The API needs the Cosmos DB endpoint. Add it to `api/local.settings.json`:
+The API needs the Cosmos DB endpoint and a salt for visitor hashing. Add them to `api/local.settings.json`:
 
 ```json
 {
@@ -145,7 +148,8 @@ The API needs the Cosmos DB endpoint. Add it to `api/local.settings.json`:
   "Values": {
     "FUNCTIONS_WORKER_RUNTIME": "node",
     "AzureWebJobsStorage": "UseDevelopmentStorage=true",
-    "COSMOS_DB_ENDPOINT": "https://cosmos-<token>.documents.azure.com:443/"
+    "COSMOS_DB_ENDPOINT": "https://cosmos-<token>.documents.azure.com:443/",
+    "VISITOR_HASH_SALT": "any-local-value"
   }
 }
 ```
@@ -156,7 +160,7 @@ Then:
 az login
 cd api
 npm install
-func start         # http://localhost:7071/api/visits, /api/skills
+func start         # http://localhost:7071/api/visits, /api/skills, /api/projects
 ```
 
 Or in VS Code, run the **`func: host start`** task (installs dependencies first).
@@ -168,7 +172,8 @@ Locally, `DefaultAzureCredential` uses your Azure CLI / VS Code login, so your a
 Cypress tests live in `client/cypress/e2e/home.cy.js`. The API is mocked with `cy.intercept`, so no backend is needed. They check that:
 
 - the homepage renders the owner's name;
-- a `POST /api/visits` is sent on page load;
+- a `POST /api/visits` is sent on page load, with no visitor identifier in the body;
+- the skills and projects returned by the API are displayed;
 - the visitor count is fetched and displayed, with thousands separators (`12,500`);
 - an API error shows `—` instead of a count.
 
@@ -183,20 +188,24 @@ npm run cy:open    # or open the interactive Cypress runner
 
 Database `portfolio_db` holds two containers (both created by `infra/database.bicep`):
 
-| Container  | Partition key  | Document shape                                                                          |
-| ---------- | -------------- | --------------------------------------------------------------------------------------- |
-| `visitors` | `/visitor_id`  | `{ id, visitor_id, first_visit, last_visit }` — `id` = `visitor_id` (UUID from browser) |
-| `skills`   | `/group`       | `{ id, skill_id, label, group }` — `id` = `skill_id`                                    |
+| Container  | Partition key | Document shape                                                                                  |
+| ---------- | ------------- | ----------------------------------------------------------------------------------------------- |
+| `visitors` | `/visitor_id` | `{ id, visitor_id, first_visit, last_visit }` — `id` = HMAC-SHA256 of client IP + user agent    |
+| `content`  | `/type`       | skill: `{ id, type: "skill", label, group }` · project: `{ id, type: "project", order, title, description, stack, link }` |
 
-`seeders/seed_skills.py` makes the `skills` container match its `SKILLS` list exactly: it upserts every listed skill, then deletes any document that is not in the list. It compares `(id, group)` pairs, so a skill moved to another group leaves no stale copy behind. It runs on every deployment; to change the skills shown on the site, edit that list and push.
+**Why one `content` container for skills and projects?** Each container without its own throughput setting gets 400 RU/s, and the free tier covers 1000 RU/s per account. Two containers (800 RU/s) stay free; a third would be billed. Partitioning by `type` keeps each kind of document in its own partition, so every read is a single-partition query.
 
-As safeguards, it refuses to run when the list is empty (which would delete everything) or contains duplicate `skill_id` values.
+**Why hash the visitor?** An ID generated in the browser can be replaced by anyone, so a loop of requests with random IDs would inflate the count. The API derives the ID itself: `HMAC-SHA256(VISITOR_HASH_SALT, ip + "|" + user-agent)`. The raw IP is never stored, and the salt (an app setting generated by Bicep) prevents rebuilding IPs from the hashes. Trade-offs: people sharing an IP and browser count once, and a visitor whose IP changes counts again.
+
+`seeders/seed_data.py` makes the `content` container match the files in `seeders/data/` exactly: for each type it upserts every item in the file, then deletes documents of that type that are no longer listed. It runs on every deployment; to change the skills or projects shown on the site, edit `skills.json` or `projects.json` and push.
+
+As safeguards, it validates every file before writing anything, and refuses to run when a file is empty (which would delete everything) or contains duplicate `id` values.
 
 Run it manually with:
 
 ```bash
 pip install azure-cosmos azure-identity
-COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seeders/seed_skills.py
+COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seeders/seed_data.py
 ```
 
 ## Infrastructure (Bicep)
@@ -214,7 +223,7 @@ COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seed
 
 - **Cosmos DB account** `cosmos-<token>` — NoSQL API, **free tier**, single region, bounded staleness consistency.
 - Key auth disabled (`disableLocalAuth: true`, `disableKeyBasedMetadataWriteAccess: true`): Entra ID only.
-- Database `portfolio_db` with the `visitors` and `skills` containers.
+- Database `portfolio_db` with the `visitors` and `content` containers.
 - *Cosmos DB Built-in Data Contributor* (data-plane role) for the CI identity, used by the seeder.
 
 ### `functions.bicep`
@@ -227,7 +236,7 @@ COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seed
 - **Application Insights** (local auth disabled) backed by a **Log Analytics** workspace (30-day retention).
 - A blob container for the Function App deployment package, accessed via the managed identity.
 - **CORS** restricted to the static website origin (and the Azure portal).
-- App settings: `AzureWebJobsStorage__*` (identity-based), `AZURE_CLIENT_ID`, `COSMOS_DB_ENDPOINT`.
+- App settings: `AzureWebJobsStorage__*` (identity-based), `AZURE_CLIENT_ID`, `COSMOS_DB_ENDPOINT`, `VISITOR_HASH_SALT` (`uniqueString` of the subscription and resource group, stable across deployments).
 
 **Outputs of `main.bicep`:** `storageAccountName`, `websiteUrl`, `functionAppEndpoint`, `functionAppName`, `cosmosEndpoint`, `cosmosDBName`.
 
@@ -252,7 +261,7 @@ az deployment group create \
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `build`  | `npm ci` → `npm run build` in `client/` → upload `client/dist/` as an artifact                                                                                                                   |
 | `test`   | Starts the Vite dev server and runs the Cypress E2E tests                                                                                                                                        |
-| `deploy` | Azure OIDC login → create resource group if missing → deploy `main.bicep` → install API prod deps → deploy `api/` to the Function App → sync skills into Cosmos DB → upload `dist/` to `$web` (Entra ID auth) → logout |
+| `deploy` | Azure OIDC login → create resource group if missing → deploy `main.bicep` → install API prod deps → deploy `api/` to the Function App → sync skills and projects into Cosmos DB → upload `dist/` to `$web` (Entra ID auth) → logout |
 
 Environment variables used by the workflow:
 
@@ -305,19 +314,12 @@ Base URL: `https://<functionAppName>.azurewebsites.net/api`
 
 ### `POST /visits`
 
-Registers a visitor, or updates `last_visit` for a returning one.
+Registers a visitor, or updates `last_visit` for a returning one. No request body: the visitor is identified from the last `X-Forwarded-For` address (the one added by Azure's front end) and the `User-Agent` header.
 
-Request body:
-
-```json
-{ "visitor_id": "550e8400-e29b-41d4-a716-446655440000" }
-```
-
-| Status | Body                                                              |
-| ------ | ----------------------------------------------------------------- |
-| `200`  | `{ "visitor_id": "...", "message": "Visitor updated successfully" }` |
-| `400`  | `{ "error": "Invalid visitor_id" }` — missing or not a UUID       |
-| `500`  | `{ "error": "Something went wrong" }`                             |
+| Status | Body                                            |
+| ------ | ----------------------------------------------- |
+| `200`  | `{ "message": "Visitor updated successfully" }` |
+| `500`  | `{ "error": "Something went wrong" }`           |
 
 ### `GET /visits`
 
@@ -340,9 +342,25 @@ Returns skills grouped by category. Cached for 5 minutes (`Cache-Control: public
 }
 ```
 
+### `GET /projects`
+
+Returns the projects, sorted by their `order` field. Cached for 5 minutes (`Cache-Control: public, max-age=300`).
+
+```json
+{
+  "projects": [
+    {
+      "title": "Keyless Azure portfolio",
+      "description": "This site: ...",
+      "stack": ["Azure", "Bicep", "GitHub Actions", "Cosmos DB", "Vue"],
+      "link": "https://github.com/YassineOuri/azure-static-website-deployment"
+    }
+  ]
+}
+```
+
 ## Known limitations / TODO
 
 - The API base URL is hard-coded in `client/src/App.vue`; consider a Vite env variable (`VITE_API_URL`).
 - Skill group order from `GET /skills` is not guaranteed; there is no explicit sort field.
-- Cypress tests do not cover the skills section.
 - `GET /visits` runs a cross-partition `COUNT` on every call; fine at portfolio scale, but a cached counter would scale better.

@@ -1,6 +1,7 @@
 const { app } = require('@azure/functions');
 const { DefaultAzureCredential } = require('@azure/identity');
 const { CosmosClient } = require('@azure/cosmos');
+const { createHmac } = require('node:crypto');
 
 const client = new CosmosClient({
   endpoint: process.env.COSMOS_DB_ENDPOINT,
@@ -11,12 +12,35 @@ const client = new CosmosClient({
 
 const database = client.database('portfolio_db');
 const visitorsContainer = database.container('visitors');
-const skillsContainer = database.container('skills');
-
-const UUID_RE =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// Skills and projects, partitioned by document type
+const contentContainer = database.container('content');
 
 // ---------- Visitors ----------
+
+// Azure's front end appends the caller's address last; earlier entries can be
+// set by the client, so only the last one is trusted.
+function getClientIp(request) {
+  const forwarded = request.headers.get('x-forwarded-for') ?? '';
+  const last = forwarded.split(',').pop().trim();
+
+  if (last.startsWith('[')) {
+    return last.slice(1, last.indexOf(']'));      // [IPv6]:port
+  }
+  if (last.split(':').length === 2) {
+    return last.split(':')[0];                     // IPv4:port
+  }
+  return last;                                     // bare IPv4 / IPv6
+}
+
+// The raw IP is never stored: a salted hash of IP + user agent identifies the visitor.
+function getVisitorId(request) {
+  const ip = getClientIp(request) || 'unknown';
+  const userAgent = request.headers.get('user-agent') ?? '';
+
+  return createHmac('sha256', process.env.VISITOR_HASH_SALT)
+    .update(`${ip}|${userAgent}`)
+    .digest('hex');
+}
 
 async function updateVisitor(visitorId) {
   const now = new Date().toISOString();
@@ -47,17 +71,25 @@ async function getTotalVisitors() {
   return resources[0] ?? 0;
 }
 
-// ---------- Skills ----------
+// ---------- Content ----------
 
+async function getContent(type, query) {
+  const { resources } = await contentContainer.items
+    .query(query, { partitionKey: type })
+    .fetchAll();
+
+  return resources;
+}
 
 async function getSkillGroups() {
-  const { resources } = await skillsContainer.items.query({
-    query: 'SELECT c.skill_id, c.label, c["group"] AS skill_group FROM c'
-  }).fetchAll();
+  const skills = await getContent(
+    'skill',
+    'SELECT c.label, c["group"] AS skill_group FROM c'
+  );
 
   const groups = new Map();
 
-  for (const skill of resources) {
+  for (const skill of skills) {
     if (!groups.has(skill.skill_group)) {
       groups.set(skill.skill_group, []);
     }
@@ -65,6 +97,17 @@ async function getSkillGroups() {
   }
 
   return [...groups].map(([label, items]) => ({ label, items }));
+}
+
+async function getProjects() {
+  const projects = await getContent(
+    'project',
+    'SELECT c.title, c.description, c.stack, c.link, c["order"] FROM c'
+  );
+
+  return projects
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+    .map(({ order, ...project }) => project);
 }
 
 // ---------- Endpoints ----------
@@ -85,31 +128,12 @@ app.http('visits', {
         };
       }
 
-      // POST: the browser generates the visitor_id and keeps it in localStorage
-      let body;
-      try {
-        body = await request.json();
-      } catch {
-        body = null;
-      }
-
-      const visitorId = body?.visitor_id;
-
-      if (typeof visitorId !== 'string' || !UUID_RE.test(visitorId)) {
-        return {
-          status: 400,
-          jsonBody: { error: 'Invalid visitor_id' }
-        };
-      }
-
-      await updateVisitor(visitorId);
+      // POST: the visitor is identified server-side, nothing is trusted from the body
+      await updateVisitor(getVisitorId(request));
 
       return {
         status: 200,
-        jsonBody: {
-          visitor_id: visitorId,
-          message: 'Visitor updated successfully'
-        }
+        jsonBody: { message: 'Visitor updated successfully' }
       };
 
     } catch (err) {
@@ -136,6 +160,31 @@ app.http('skills', {
         status: 200,
         headers: { 'Cache-Control': 'public, max-age=300' },
         jsonBody: { skill_groups: skillGroups }
+      };
+    } catch (err) {
+      context.error(err);
+
+      return {
+        status: 500,
+        jsonBody: { error: 'Something went wrong' }
+      };
+    }
+  },
+});
+
+app.http('projects', {
+  methods: ['GET'],
+  authLevel: 'anonymous',
+  route: 'projects',
+
+  handler: async (request, context) => {
+    try {
+      const projects = await getProjects();
+
+      return {
+        status: 200,
+        headers: { 'Cache-Control': 'public, max-age=300' },
+        jsonBody: { projects }
       };
     } catch (err) {
       context.error(err);
