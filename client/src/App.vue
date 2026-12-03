@@ -7,7 +7,7 @@ const role = 'Cloud Engineer'
 const intro = 'I design and build reliable web applications, from database to interface.'
 const email = 'yassine.ouri7319@gmail.com'
 
-const API_BASE = 'https://func-mos6keloe4inq.azurewebsites.net/api'
+const API_BASE = process.env.VITE_API_URL
 const VISITS_URL = `${API_BASE}/visits`
 const SKILLS_URL = `${API_BASE}/skills`
 const PROJECTS_URL = `${API_BASE}/projects`
@@ -18,7 +18,6 @@ const projects = ref([])
 
 async function loadVisits() {
   try {
-    // The API identifies the visitor from the request itself (hashed IP + user agent)
     const trackResponse = await fetch(VISITS_URL, { method: 'POST' })
     if (!trackResponse.ok) {
       throw new Error(`Visitor tracking failed: HTTP ${trackResponse.status}`)

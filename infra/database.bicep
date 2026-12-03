@@ -84,8 +84,6 @@ resource countersContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/c
 }
 
 
-// Skills and projects share one container (partitioned by document type) so the
-// account stays at 2 x 400 RU/s, inside the 1000 RU/s free tier.
 resource contentContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2024-05-15' = {
   parent: sqlDatabase
   name: 'content'

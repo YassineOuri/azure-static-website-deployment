@@ -10,7 +10,6 @@ DATABASE_NAME = "portfolio_db"
 CONTAINER_NAME = "content"
 DATA_DIR = Path(__file__).parent / "data"
 
-# Document type (the container's partition key) -> data file
 DATASETS = {
     "skill": "skills.json",
     "project": "projects.json",
@@ -22,7 +21,6 @@ def load(file_name):
 
     if not items:
         raise SystemExit(f"{file_name} is empty; refusing to sync (would delete everything).")
-
     ids = [item["id"] for item in items]
     if len(ids) != len(set(ids)):
         raise SystemExit(f"Duplicate id values in {file_name}.")
@@ -31,13 +29,9 @@ def load(file_name):
 
 
 def sync(container, doc_type, items):
-    # 1. Upsert everything in the file
     for item in items:
         container.upsert_item({**item, "type": doc_type})
         print(f"Upserted: {doc_type}/{item['id']}")
-
-    # 2. Delete anything of this type that is no longer in the file.
-    #    Each type is its own partition, so this is a single-partition query.
     desired = {item["id"] for item in items}
 
     existing = container.query_items(
@@ -56,11 +50,8 @@ def sync(container, doc_type, items):
 
 
 def main():
-    # Validate every file before touching the database
     datasets = {doc_type: load(file_name) for doc_type, file_name in DATASETS.items()}
-
     endpoint = os.environ["COSMOS_DB_ENDPOINT"]
-
     client = CosmosClient(endpoint, credential=DefaultAzureCredential())
     container = client.get_database_client(DATABASE_NAME).get_container_client(CONTAINER_NAME)
 

@@ -2,8 +2,6 @@
 
 [![CI](https://github.com/YassineOuri/azure-static-website-deployment/actions/workflows/main.yml/badge.svg?branch=master)](https://github.com/YassineOuri/azure-static-website-deployment/actions/workflows/main.yml)
 
-**Live site:** <https://STORAGE_ACCOUNT_NAME.z28.web.core.windows.net/>
-
 A personal portfolio site built with **Vue 3 + Vite**, hosted as a **static website on Azure Blob Storage**, with a serverless API on **Azure Functions** backed by **Azure Cosmos DB**. The API powers a unique-visitor counter and the skills and projects shown on the page.
 
 All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defined in **Bicep** and deployed via **GitHub Actions** using OpenID Connect. The deployment is **keyless**: no secrets stored in GitHub, key auth disabled on Cosmos DB and Application Insights, and every service-to-service call authenticated with Microsoft Entra ID (see [Keyless by design](#keyless-by-design)).
