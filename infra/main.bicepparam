@@ -1,4 +1,4 @@
 using './main.bicep'
 
 
-param GHActionsPrinicpalID = readEnvironmentVariable('GHActionsPrinicpalID')
+param GHActionsPrincipalID = readEnvironmentVariable('GHActionsPrincipalID')

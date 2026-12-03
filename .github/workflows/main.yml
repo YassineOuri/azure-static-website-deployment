@@ -103,7 +103,7 @@ jobs:
         id: deploy
         uses: azure/bicep-deploy@v2
         env:
-          GHActionsPrinicpalID : ${{secrets.AZURE_PRINICPAL_ID}}
+          GHActionsPrincipalID : ${{secrets.AZURE_PRINCIPAL_ID}}
         with:
           type: deployment
           operation: create

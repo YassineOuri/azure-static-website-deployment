@@ -6,13 +6,14 @@
 
 A personal portfolio site built with **Vue 3 + Vite**, hosted as a **static website on Azure Blob Storage**, with a serverless API on **Azure Functions** backed by **Azure Cosmos DB**. The API powers a unique-visitor counter and the skills list shown on the page.
 
-All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defined in **Bicep** and deployed via **GitHub Actions** using OpenID Connect — no long-lived Azure credentials stored in GitHub, and no keys or connection strings used by the API.
+All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defined in **Bicep** and deployed via **GitHub Actions** using OpenID Connect. The deployment is **keyless**: no secrets stored in GitHub, key auth disabled on Cosmos DB and Application Insights, and every service-to-service call authenticated with Microsoft Entra ID (see [Keyless by design](#keyless-by-design)).
 
 ---
 
 ## Table of contents
 
 - [Architecture](#architecture)
+- [Keyless by design](#keyless-by-design)
 - [Tech stack](#tech-stack)
 - [Project structure](#project-structure)
 - [Prerequisites](#prerequisites)
@@ -40,6 +41,31 @@ On page load, the Vue app:
 4. `GET /api/skills` — returns skills grouped by category, displayed in the skills panel.
 
 The Function App authenticates to Cosmos DB with `DefaultAzureCredential` (its user-assigned managed identity in Azure, your developer login locally).
+
+## Keyless by design
+
+No account key, client secret or SAS token is used anywhere. Every connection is authenticated with a Microsoft Entra ID token, and access is granted with role assignments defined in Bicep.
+
+| Connection                          | How it authenticates                                                        | Keys blocked by                              |
+| ----------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------- |
+| GitHub Actions → Azure              | OIDC federated credential (`azure/login`)                                   | No client secret exists                      |
+| CI → Blob Storage (`$web` upload)   | `az storage blob upload-batch --auth-mode login` + *Storage Blob Data Contributor* | —                                     |
+| CI → Cosmos DB (skills seeder)      | `DefaultAzureCredential` reuses the CLI login + Cosmos DB data role         | `disableLocalAuth: true`                     |
+| Function App → Cosmos DB            | User-assigned managed identity + Cosmos DB data role                        | `disableLocalAuth: true`                     |
+| Function App → Storage (host, deployment package) | Managed identity (`AzureWebJobsStorage__credential: managedidentity`) | —                                     |
+| Function App → Application Insights | Managed identity (`APPLICATIONINSIGHTS_AUTHENTICATION_STRING`, `Authorization=AAD`) | `DisableLocalAuth: true`             |
+
+### Decisions
+
+- **OIDC instead of a client secret.** GitHub requests a short-lived token for each run, and Entra ID only accepts it from this repository's `master` branch (the federated credential). There is no secret to leak or rotate; the `AZURE_*` repository secrets are identifiers, not credentials.
+- **Key auth disabled, not just unused.** Cosmos DB (`disableLocalAuth`, `disableKeyBasedMetadataWriteAccess`) and Application Insights (`DisableLocalAuth`) reject key-based requests, so even a leaked key would be useless.
+- **Upload with `--auth-mode login`.** With `--auth-mode key`, the CLI silently fetches the storage account key using the CI identity's *Contributor* rights. Using `login` sends the CI identity's token instead, which needs a data-plane role (*Storage Blob Data Contributor*).
+- **User-assigned rather than system-assigned managed identity.** The identity and its role assignments exist before the Function App is created (`dependsOn`), so the app has its permissions on first start, with no chicken-and-egg ordering problem.
+- **All role assignments in Bicep.** The CI identity's roles (blob upload, Cosmos DB seeding) are declared next to the resources instead of being created by scripts in the workflow, so permissions are reviewable and reproducible.
+- **CI principal ID passed as a parameter.** Role assignments need the CI identity's *object ID*, not its client ID. Looking it up during the run (`az ad sp show`) requires Microsoft Graph read permissions that a deployment identity should not need, so the ID is stored once as a repository secret and passed to Bicep through `infra/main.bicepparam`.
+- **The browser holds no credential.** Anything shipped to the browser is public, so the API is anonymous by design; CORS only lets the site's origin (and the Azure portal) call it from a browser. The static website endpoint is public too, while blob public access stays disabled (`allowBlobPublicAccess: false`) for every other container.
+
+> `APPINSIGHTS_INSTRUMENTATIONKEY` is still set on the Function App. Despite its name, the instrumentation key only identifies the Application Insights resource: it is not a credential, and ingestion requires an Entra ID token because local auth is disabled.
 
 ## Tech stack
 
@@ -175,17 +201,21 @@ COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seed
 
 ## Infrastructure (Bicep)
 
-`infra/main.bicep` deploys three modules and wires their outputs together.
+`infra/main.bicep` deploys three modules and wires their outputs together. Its only parameter, `GHActionsPrincipalID` (object ID of the CI service principal), comes from `infra/main.bicepparam`, which reads it from the environment variable of the same name.
 
 ### `storage_account.bicep`
 
 - **Storage account** `stweb<uniqueString>` — StorageV2, Standard_LRS, HTTPS only, TLS 1.2.
 - **Static website** enabled on the blob service (`index.html`, `404.html`).
+- Blob public access disabled (`allowBlobPublicAccess: false`); the static website endpoint stays public.
+- *Storage Blob Data Contributor* for the CI identity, used to upload the frontend (assigned at resource-group scope).
 
 ### `database.bicep`
 
 - **Cosmos DB account** `cosmos-<token>` — NoSQL API, **free tier**, single region, bounded staleness consistency.
+- Key auth disabled (`disableLocalAuth: true`, `disableKeyBasedMetadataWriteAccess: true`): Entra ID only.
 - Database `portfolio_db` with the `visitors` and `skills` containers.
+- *Cosmos DB Built-in Data Contributor* (data-plane role) for the CI identity, used by the seeder.
 
 ### `functions.bicep`
 
@@ -206,7 +236,7 @@ COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seed
 ```bash
 az login
 az group create --name static_web_storage_group --location francecentral
-export CI_PRINCIPAL_ID=<object-id-of-the-ci-service-principal>
+export GHActionsPrincipalID=<object-id-of-the-ci-service-principal>
 az deployment group create \
   --resource-group static_web_storage_group \
   --parameters infra/main.bicepparam
@@ -222,7 +252,7 @@ az deployment group create \
 | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `build`  | `npm ci` → `npm run build` in `client/` → upload `client/dist/` as an artifact                                                                                                                   |
 | `test`   | Starts the Vite dev server and runs the Cypress E2E tests                                                                                                                                        |
-| `deploy` | Azure OIDC login → create resource group if missing → deploy `main.bicep` → install API prod deps → deploy `api/` to the Function App → grant the CI identity a Cosmos DB role (if missing) → sync skills into Cosmos DB → upload `dist/` to `$web` → logout |
+| `deploy` | Azure OIDC login → create resource group if missing → deploy `main.bicep` → install API prod deps → deploy `api/` to the Function App → sync skills into Cosmos DB → upload `dist/` to `$web` (Entra ID auth) → logout |
 
 Environment variables used by the workflow:
 
@@ -242,11 +272,11 @@ Create an Entra ID app registration (or user-assigned identity) with a **federat
 | `AZURE_CLIENT_ID`       | Client ID of the app registration |
 | `AZURE_TENANT_ID`       | Entra ID tenant ID                |
 | `AZURE_SUBSCRIPTION_ID` | Target subscription ID            |
-| `AZURE_CI_PRINCIPAL_ID` | Object ID of the CI service principal (Enterprise applications → Object ID) |
+| `AZURE_PRINCIPAL_ID`    | Object ID of the CI service principal (Enterprise applications → Object ID, or `az ad sp show --id <client-id> --query id -o tsv`) |
 
 ### 2. Control-plane permissions for the CI identity
 
-The CI identity must be able to create resource groups, deploy resources **and create role assignments** (e.g. *Owner*, or *Contributor* + *Role Based Access Control Administrator*), because `functions.bicep` assigns RBAC roles. The blob upload step uses `--auth-mode key`, so it also needs to list storage account keys (covered by *Contributor*).
+The CI identity must be able to create resource groups, deploy resources **and create role assignments** (e.g. *Owner*, or *Contributor* + *Role Based Access Control Administrator*), because the Bicep modules assign RBAC roles. It needs no storage key access: the blob upload uses its Entra ID token and the *Storage Blob Data Contributor* role granted in `storage_account.bicep`.
 
 ### 3. Cosmos DB data access
 
@@ -255,10 +285,8 @@ Cosmos DB data-plane roles are separate from Azure RBAC, and three identities ne
 | Identity             | Role granted by                                             | Scope                            |
 | -------------------- | ----------------------------------------------------------- | -------------------------------- |
 | Function App (MI)    | `functions.bicep`                                           | whole account                    |
-| CI identity (seeder) | the workflow's *Grant role to GitHub Actions identity* step | `/dbs/portfolio_db/colls/skills` |
+| CI identity (seeder) | `database.bicep`                                            | whole account                    |
 | You (local dev)      | you, manually                                               | your choice                      |
-
-The workflow step looks up the CI identity's object ID with `az ad sp show`, which reads Microsoft Entra ID. If the CI identity has no permission to read directory objects, that step fails; in that case, pass the object ID another way (for example as a repository secret) or assign the role once by hand.
 
 For local development, grant your own account the *Cosmos DB Built-in Data Contributor* role:
 

@@ -1,6 +1,6 @@
 
 
-param GHActionsPrinicpalID string
+param GHActionsPrincipalID string
 
 
 @description('Primary region for all Azure resources')
@@ -103,11 +103,11 @@ resource skillsContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/con
 }
 
 resource GHActionsCosmosContributor 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
-  name: guid(subscription().id, databaseAccount.id, GHActionsPrinicpalID, 'Cosmos DB Built-in Data Contributor')
+  name: guid(subscription().id, databaseAccount.id, GHActionsPrincipalID, 'Cosmos DB Built-in Data Contributor')
   parent: databaseAccount
   properties: {
     roleDefinitionId: '${databaseAccount.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
-    principalId: GHActionsPrinicpalID
+    principalId: GHActionsPrincipalID
     scope: databaseAccount.id
   }
 }
