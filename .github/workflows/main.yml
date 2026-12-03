@@ -111,7 +111,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           resource-group-name: ${{ env.RG_NAME }}
           template-file: ./infra/main.bicep
-          parameters-file: ./main.bicepparam
+          parameters-file: ./infra/main.bicepparam
 
       - name: Print Deployment Outputs
         run: |
