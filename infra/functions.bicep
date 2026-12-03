@@ -19,7 +19,7 @@ param cosmosEndpoint string = ''
 @description('The maximum scale-out instance count limit for the app.')
 @minValue(40)
 @maxValue(1000)
-param maximumInstanceCount int = 100
+param maximumInstanceCount int = 40
 
 @description('The memory size of instances used by the app.')
 param instanceMemoryMB int = 512
@@ -228,7 +228,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         AzureWebJobsStorage__accountName: storage.name
         AzureWebJobsStorage__credential : 'managedidentity'
         AzureWebJobsStorage__clientId: userAssignedIdentity.properties.clientId
-        APPINSIGHTS_INSTRUMENTATIONKEY: applicationInsights.properties.InstrumentationKey
+        APPINSIGHTS_INSTRUMENTATIONKEY: applicationInsights.properties.ConnectionString
         APPLICATIONINSIGHTS_AUTHENTICATION_STRING: 'ClientId=${userAssignedIdentity.properties.clientId};Authorization=AAD'
         AZURE_CLIENT_ID: userAssignedIdentity.properties.clientId
         COSMOS_DB_ENDPOINT : cosmosEndpoint

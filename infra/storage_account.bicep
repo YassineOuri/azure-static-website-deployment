@@ -14,6 +14,7 @@ resource GHActionsBlobContributor 'Microsoft.Authorization/roleAssignments@2022-
     principalId: GHActionsPrinicpalID
     principalType: 'ServicePrincipal'
   }
+  scope: storageAccount
 }
 
 
