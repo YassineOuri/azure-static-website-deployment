@@ -155,10 +155,6 @@ resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/con
   name: deploymentStorageContainerName
 }
 
-//********************************************
-// Function app and Flex Consumption plan definitions
-//********************************************
-
 resource appServicePlan 'Microsoft.Web/serverfarms@2024-04-01' = {
   name: 'plan-${resourceToken}'
   location: location

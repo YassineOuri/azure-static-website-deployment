@@ -1,4 +1,8 @@
 
+
+param GHActionsPrinicpalID string
+
+
 @description('Primary region for all Azure resources')
 @minLength(1)
 param location string = resourceGroup().location 
@@ -9,6 +13,9 @@ param resourceToken string = toLower(uniqueString(subscription().id, location))
 
 @description('A globally unique name for your deployed function app.')
 param resourceName string = 'cosmos-${resourceToken}'
+
+
+
 
 
 resource databaseAccount 'Microsoft.DocumentDB/databaseAccounts@2021-10-15' = {
@@ -92,6 +99,16 @@ resource skillsContainer 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/con
       }
     }
     options: {}
+  }
+}
+
+resource GHActionsCosmosContributor 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2024-05-15' = {
+  name: guid(subscription().id, databaseAccount.id, GHActionsPrinicpalID, 'Cosmos DB Built-in Data Contributor')
+  parent: databaseAccount
+  properties: {
+    roleDefinitionId: '${databaseAccount.id}/sqlRoleDefinitions/00000000-0000-0000-0000-000000000002'
+    principalId: GHActionsPrinicpalID
+    scope: databaseAccount.id
   }
 }
 

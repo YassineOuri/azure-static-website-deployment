@@ -15,6 +15,9 @@ module storageAccountModule './storage_account.bicep' = {
 
 module cosmosDbModule './database.bicep' = {
   name : 'cosmosDeploy'
+  params: {
+    GHActionsPrinicpalID: GHActionsPrinicpalID
+  }
 }
 
 
