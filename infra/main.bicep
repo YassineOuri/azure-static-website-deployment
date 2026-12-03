@@ -1,5 +1,7 @@
+
 @description('Object ID of the GitHub Actions service principal, used for its role assignments.')
-param ciPrincipalId string
+param GHActionsPrinicpalID string
+
 
 
 
@@ -7,6 +9,7 @@ module storageAccountModule './storage_account.bicep' = {
   name: 'storageDeploy'
   params: {
     location: resourceGroup().location
+    GHActionsPrinicpalID: GHActionsPrinicpalID
   }
 }
 

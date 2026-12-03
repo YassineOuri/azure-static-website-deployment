@@ -1,8 +1,20 @@
 
+param GHActionsPrinicpalID string
 param location string = resourceGroup().location
 @minLength(3)
 @maxLength(24)
 param storageAccountName string = 'stweb${uniqueString(resourceGroup().id)}'
+
+
+
+resource GHActionsBlobContributor 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  name: guid(storageAccount.id, GHActionsPrinicpalID, 'Storage Blob Data Contributor')
+  properties: {
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', 'ba92f5b4-2d11-453d-a403-e96b0029c9fe')
+    principalId: GHActionsPrinicpalID
+    principalType: 'ServicePrincipal'
+  }
+}
 
 
 resource storageAccount 'Microsoft.Storage/storageAccounts@2025-06-01' = {
