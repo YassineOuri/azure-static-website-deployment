@@ -102,6 +102,8 @@ jobs:
       - name: Deploy Bicep
         id: deploy
         uses: azure/bicep-deploy@v2
+        env:
+          CI_PRINCIPAL_ID: ${{ secrets.AZURE_CI_PRINCIPAL_ID }}
         with:
           type: deployment
           operation: create
@@ -109,6 +111,7 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
           resource-group-name: ${{ env.RG_NAME }}
           template-file: ./infra/main.bicep
+          parameters-file: ./infra/main.bicepparam
 
       - name: Print Deployment Outputs
         run: |

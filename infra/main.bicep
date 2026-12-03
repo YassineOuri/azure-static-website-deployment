@@ -1,3 +1,6 @@
+@description('Object ID of the GitHub Actions service principal, used for its role assignments.')
+param ciPrincipalId string
+
 
 
 module storageAccountModule './storage_account.bicep' = {

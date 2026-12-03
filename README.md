@@ -206,9 +206,10 @@ COSMOS_DB_ENDPOINT="https://cosmos-<token>.documents.azure.com:443/" python seed
 ```bash
 az login
 az group create --name static_web_storage_group --location francecentral
+export CI_PRINCIPAL_ID=<object-id-of-the-ci-service-principal>
 az deployment group create \
   --resource-group static_web_storage_group \
-  --template-file infra/main.bicep
+  --parameters infra/main.bicepparam
 ```
 
 ## CI/CD pipeline
@@ -241,6 +242,7 @@ Create an Entra ID app registration (or user-assigned identity) with a **federat
 | `AZURE_CLIENT_ID`       | Client ID of the app registration |
 | `AZURE_TENANT_ID`       | Entra ID tenant ID                |
 | `AZURE_SUBSCRIPTION_ID` | Target subscription ID            |
+| `AZURE_CI_PRINCIPAL_ID` | Object ID of the CI service principal (Enterprise applications → Object ID) |
 
 ### 2. Control-plane permissions for the CI identity
 
