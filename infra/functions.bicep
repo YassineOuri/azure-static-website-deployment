@@ -228,7 +228,7 @@ resource functionApp 'Microsoft.Web/sites@2024-04-01' = {
         AzureWebJobsStorage__accountName: storage.name
         AzureWebJobsStorage__credential : 'managedidentity'
         AzureWebJobsStorage__clientId: userAssignedIdentity.properties.clientId
-        APPINSIGHTS_INSTRUMENTATIONKEY: applicationInsights.properties.ConnectionString
+        APPLICATIONINSIGHTS_CONNECTION_STRING: applicationInsights.properties.ConnectionString
         APPLICATIONINSIGHTS_AUTHENTICATION_STRING: 'ClientId=${userAssignedIdentity.properties.clientId};Authorization=AAD'
         AZURE_CLIENT_ID: userAssignedIdentity.properties.clientId
         COSMOS_DB_ENDPOINT : cosmosEndpoint
