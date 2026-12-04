@@ -28,8 +28,8 @@ All infrastructure (storage, Cosmos DB, Function App, monitoring, RBAC) is defin
 
 ## Architecture
 
-<!-- TODO: add Azure architecture diagram (Storage static website, Function App, Cosmos DB, managed identity, monitoring) -->
-> _Azure architecture diagram coming soon._
+<img width="1407" height="818" alt="Static Website and API Storage Architecture on Azure" src="https://github.com/user-attachments/assets/45a28592-7fa3-4328-aa17-444fbfb886d0" />
+
 
 On page load, the Vue app:
 
